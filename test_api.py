@@ -72,7 +72,7 @@ class MetadataTests(unittest.TestCase):
             calls.append(anilist_id)
             return bundle
 
-        with patch.object(api, "just4anime_metadata", side_effect=provider):
+        with patch("catalog.SIMKL_KEY", None), patch.object(api, "just4anime_metadata", side_effect=provider):
             first, details = get("/v1/anime/21")
             second, episodes = get("/v1/anime/21/episodes", "page=2&limit=1")
         self.assertEqual(calls, [21])

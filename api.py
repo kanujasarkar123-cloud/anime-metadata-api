@@ -9,6 +9,8 @@ from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIServer, make_server
 
+import catalog
+import graphql_api
 from cache import MetadataCache
 from providers import (
     SLUG, NotFound, UpstreamError, just4anime_metadata, reanime_details,
@@ -17,6 +19,8 @@ from providers import (
 
 DEFAULT_CACHE = Path(__file__).with_name(".cache") / "metadata.sqlite3"
 DETAIL_ROUTE = re.compile(r"/v1/anime/([^/]+)(/episodes)?")
+SEASONS = re.compile(r"/v1/anime/([1-9][0-9]{0,8})/seasons")
+EPISODE = re.compile(r"(?:/api/episodes/([1-9][0-9]{0,8})|/v1/anime/([1-9][0-9]{0,8})/episodes)(?:/([0-9]{1,6}(?:\.[0-9]{1,3})?))?")
 LOGGER = logging.getLogger(__name__)
 
 
@@ -41,6 +45,10 @@ def envelope(data, provider, state, **meta):
     }
 
 
+def episode_bundle(cache, media_id):
+    return cache.get(f"just4anime:v3:{media_id}", 1800, lambda: just4anime_metadata(media_id))
+
+
 def dispatch(path, params, cache):
     if path in ("/", "/healthz"):
         return {
@@ -50,6 +58,10 @@ def dispatch(path, params, cache):
                 "details": "/v1/anime/one-piece-xamk74",
                 "episodes": "/v1/anime/one-piece-xamk74/episodes",
                 "byAniListId": "/v1/anime/21",
+                "graphql": "POST / or /graphql",
+                "episodeData": "/api/episodes/21",
+                "episode": "/v1/anime/21/episodes/1",
+                "seasons": "/v1/anime/16498/seasons",
             },
         }, None
     if path == "/v1/anime":
@@ -63,6 +75,28 @@ def dispatch(path, params, cache):
         return envelope(result["items"], "reanime", cache_state, page=page, limit=limit,
                         total=result["total"], hasNextPage=offset + limit < result["total"]), cache_state
 
+    if match := SEASONS.fullmatch(path):
+        return {"data": catalog.season_map(cache, int(match[1]))}, None
+
+    episode = EPISODE.fullmatch(path)
+    if episode and (episode[1] or episode[3]):
+        media_id = int(episode[1] or episode[2])
+        bundle, state = episode_bundle(cache, media_id)
+        if episode[3]:
+            row = next((ep for ep in bundle["episodes"] if ep["number"] == float(episode[3])), None)
+            if row is None:
+                raise NotFound
+            return envelope(row, "just4anime", state, anilistId=media_id), state
+        details = bundle["details"]
+        titles = details["title"]
+        return {"success": True, "data": {
+            **details, "id": str(media_id), "title": titles["english"] or titles["display"],
+            "titleRomaji": titles["romaji"], "titleJa": titles["native"],
+            "images": [{"coverType": a["type"], "url": a["url"], "source": a["source"]}
+                       for a in details["artwork"]],
+            "episodes": bundle["episodes"],
+        }}, state
+
     match = DETAIL_ROUTE.fullmatch(path)
     if not match:
         raise NotFound
@@ -72,9 +106,14 @@ def dispatch(path, params, cache):
         if len(identifier) > 9 or int(identifier) < 1:
             raise BadRequest("AniList ID must be a positive integer up to nine digits.")
         anilist_id = int(identifier)
-        bundle, cache_state = cache.get(f"just4anime:v2:{anilist_id}", 1800, lambda: just4anime_metadata(anilist_id))
+        bundle, cache_state = episode_bundle(cache, anilist_id)
         data = bundle["episodes" if episode_route else "details"]
         provider = "just4anime"
+        if not episode_route and catalog.SIMKL_KEY:
+            extra = catalog.simkl_details(cache, anilist_id)
+            data = {**data, "simkl": extra}
+            if extra and not data.get("description"):
+                data["description"] = extra["overview"]
     elif len(identifier) <= 220 and SLUG.fullmatch(identifier):
         if episode_route:
             data, cache_state = cache.get(f"reanime-episodes:{identifier}", 1800, lambda: reanime_episodes(identifier))
@@ -106,12 +145,17 @@ def create_app(cache_path=None):
         status = "200 OK"
         cache_control = "no-store"
         try:
-            if method == "OPTIONS":
+            graphql = path in ("/", "/graphql")
+            allowed = "GET, HEAD, POST, OPTIONS" if graphql else "GET, HEAD, OPTIONS"
+            if method == "POST" and graphql:
+                status, body = graphql_api.handle(environ, cache)
+            elif method == "OPTIONS":
                 status = "204 No Content"
-                headers.append(("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS"))
+                headers.append(("Access-Control-Allow-Methods", allowed))
+                headers.append(("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization"))
             elif method not in ("GET", "HEAD"):
                 status = "405 Method Not Allowed"
-                headers.append(("Allow", "GET, HEAD, OPTIONS"))
+                headers.append(("Allow", allowed))
                 body = {"error": {"code": "method_not_allowed", "message": "Use GET or HEAD."}}
             else:
                 query_string = environ.get("QUERY_STRING", "")

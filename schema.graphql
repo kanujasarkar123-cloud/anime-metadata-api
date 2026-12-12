@@ -1,0 +1,113 @@
+type Query {
+  Media(id: Int, search: String, type: MediaType, isAdult: Boolean, format: MediaFormat,
+    season: MediaSeason, seasonYear: Int, status: MediaStatus, genre: String,
+    genre_in: [String], sort: [MediaSort]): Media
+  Page(page: Int, perPage: Int): Page
+}
+type Page {
+  pageInfo: PageInfo
+  media(id: Int, search: String, type: MediaType, isAdult: Boolean, format: MediaFormat,
+    season: MediaSeason, seasonYear: Int, status: MediaStatus, genre: String,
+    genre_in: [String], sort: [MediaSort]): [Media]
+}
+type PageInfo { total: Int perPage: Int currentPage: Int lastPage: Int hasNextPage: Boolean }
+enum MediaType { ANIME MANGA }
+enum MediaFormat { TV TV_SHORT MOVIE SPECIAL OVA ONA MUSIC MANGA NOVEL ONE_SHOT }
+enum MediaSeason { WINTER SPRING SUMMER FALL }
+enum MediaStatus { FINISHED RELEASING NOT_YET_RELEASED CANCELLED HIATUS }
+enum MediaSort {
+  SEARCH_MATCH ID ID_DESC TITLE_ROMAJI TITLE_ROMAJI_DESC TITLE_ENGLISH TITLE_ENGLISH_DESC
+  TITLE_NATIVE TITLE_NATIVE_DESC TYPE TYPE_DESC FORMAT FORMAT_DESC START_DATE START_DATE_DESC
+  END_DATE END_DATE_DESC SCORE SCORE_DESC POPULARITY POPULARITY_DESC TRENDING TRENDING_DESC
+  EPISODES EPISODES_DESC DURATION DURATION_DESC STATUS STATUS_DESC FAVOURITES FAVOURITES_DESC
+}
+enum MediaRelation {
+  ADAPTATION PREQUEL SEQUEL PARENT SIDE_STORY CHARACTER SUMMARY ALTERNATIVE SPIN_OFF OTHER
+  SOURCE COMPILATION CONTAINS
+}
+type Media {
+  id: Int!
+  idMal: Int
+  title: MediaTitle
+  type: MediaType
+  format: MediaFormat
+  status(version: Int): MediaStatus
+  description(asHtml: Boolean): String
+  startDate: FuzzyDate
+  endDate: FuzzyDate
+  season: MediaSeason
+  seasonYear: Int
+  episodes: Int
+  duration: Int
+  countryOfOrigin: String
+  isLicensed: Boolean
+  trailer: MediaTrailer
+  coverImage: MediaCoverImage
+  bannerImage: String
+  genres: [String]
+  synonyms: [String]
+  averageScore: Int
+  meanScore: Int
+  trending: Int
+  favourites: Int
+  source(version: Int): String
+  hashtag: String
+  externalLinks: [MediaExternalLink]
+  rankings: [MediaRank]
+  staff(page: Int, perPage: Int): StaffConnection
+  popularity: Int
+  isAdult: Boolean
+  siteUrl: String
+  tags: [MediaTag]
+  nextAiringEpisode: AiringSchedule
+  relations: MediaConnection
+  studios(isMain: Boolean): StudioConnection
+  characters(page: Int, perPage: Int, role: CharacterRole, sort: [CharacterSort]): CharacterConnection
+  recommendations(page: Int, perPage: Int): RecommendationConnection
+  simkl: SimklDetails
+  seasons: SeasonMap
+}
+type MediaTitle { romaji: String english: String native: String userPreferred: String }
+type MediaCoverImage { extraLarge: String large: String medium: String color: String }
+type MediaTrailer { id: String site: String thumbnail: String }
+type FuzzyDate { year: Int month: Int day: Int }
+type AiringSchedule { airingAt: Int timeUntilAiring: Int episode: Int mediaId: Int }
+type MediaTag {
+  id: Int name: String description: String category: String rank: Int
+  isGeneralSpoiler: Boolean isMediaSpoiler: Boolean isAdult: Boolean
+}
+type MediaConnection { edges: [MediaEdge] nodes: [Media] }
+type MediaEdge { relationType(version: Int): MediaRelation node: Media }
+type StudioConnection { nodes: [Studio] edges: [StudioEdge] }
+type StudioEdge { node: Studio isMain: Boolean }
+type Studio { id: Int name: String }
+enum CharacterRole { MAIN SUPPORTING BACKGROUND }
+enum CharacterSort { ROLE ROLE_DESC ID ID_DESC }
+type CharacterConnection { nodes: [Character] edges: [CharacterEdge] pageInfo: PageInfo }
+type CharacterEdge { role: CharacterRole node: Character voiceActors(language: StaffLanguage): [Staff] }
+enum StaffLanguage { JAPANESE ENGLISH KOREAN ITALIAN SPANISH PORTUGUESE FRENCH GERMAN HEBREW HUNGARIAN CHINESE }
+type Character { id: Int name: PersonName image: PersonImage }
+type Staff { id: Int name: PersonName image: PersonImage languageV2: String }
+type PersonName { first: String last: String full: String native: String userPreferred: String }
+type PersonImage { large: String medium: String }
+type RecommendationConnection { nodes: [Recommendation] edges: [RecommendationEdge] pageInfo: PageInfo }
+type RecommendationEdge { node: Recommendation }
+type Recommendation { mediaRecommendation: Media }
+type SimklDetails {
+  id: Int anilistId: Int malId: Int tvdbId: Int tmdbId: Int title: String english: String
+  overview: String year: Int rating: Float runtime: Int genres: [String] episodes: Int
+  status: String format: String country: String studios: [String]
+}
+type SeasonMap { anilistId: Int seasons: [SeasonEntry] partial: Boolean branched: Boolean }
+type SeasonEntry {
+  id: Int anilistId: Int title: MediaTitle format: MediaFormat label: String year: Int
+  episodes: Int status: MediaStatus coverImage: MediaCoverImage isCurrent: Boolean
+  prequelIds: [Int] sequelIds: [Int] isFirst: Boolean isLast: Boolean
+}
+
+type MediaRank {
+  id: Int rank: Int type: String format: MediaFormat year: Int season: MediaSeason allTime: Boolean context: String
+}
+type MediaExternalLink { id: Int url: String site: String type: String language: String }
+type StaffConnection { edges: [StaffEdge] nodes: [Staff] pageInfo: PageInfo }
+type StaffEdge { role: String node: Staff }

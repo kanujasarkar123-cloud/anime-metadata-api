@@ -46,16 +46,16 @@ def retry_seconds(header):
             return 60
 
 
-def fetch_json(url):
+def fetch_json(url, *, headers=None, expected_type=dict, timeout=10):
     host = urlsplit(url).hostname
     with _cooldown_lock:
         remaining = _cooldowns.get(host, 0) - time()
     if remaining > 0:
         raise UpstreamError("The metadata provider asked clients to retry later.", int(remaining) + 1)
 
-    request = Request(url, headers={"Accept": "application/json", "User-Agent": "AnimeMetadataAPI/1.0"})
+    request = Request(url, headers={"Accept": "application/json", "User-Agent": "AnimeMetadataAPI/1.0", **(headers or {})})
     try:
-        with build_opener(SameOriginRedirect()).open(request, timeout=10) as response:
+        with build_opener(SameOriginRedirect()).open(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise UpstreamError("The metadata provider response exceeded the size limit.")
@@ -72,7 +72,7 @@ def fetch_json(url):
             raise UpstreamError(f"The metadata provider returned HTTP {exc.code}.") from exc
     except (URLError, OSError, ValueError) as exc:
         raise UpstreamError("The metadata provider did not return usable JSON.") from exc
-    if not isinstance(result, dict):
+    if not isinstance(result, expected_type):
         raise UpstreamError("The metadata provider response format changed.")
     return result
 
@@ -282,6 +282,13 @@ def just4anime_metadata(anilist_id):
                 "airDate": text(row.get("airDate")),
                 "isFiller": row.get("isFiller"),
                 "thumbnail": image_url(row.get("image")),
+                "image": image_url(row.get("image")),
+                "id": row.get("id"),
+                "titleJa": text(row.get("titleJa")),
+                "season": row.get("season"),
+                "rating": row.get("rating"),
+                "hasAired": row.get("hasAired"),
+                "tmdbEpisodeId": positive_int(row.get("tmdb_episode_id")),
                 "duration": row.get("duration"),
             }
             for row in episodes
