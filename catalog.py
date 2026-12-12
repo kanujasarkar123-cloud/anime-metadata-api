@@ -143,6 +143,10 @@ def search_page(cache, params, page, per_page):
                        ("year", params.get("seasonYear")), ("status", params.get("status"))):
         if value:
             filters[key] = value
+    if not params.get("format") and len(params.get("format_in") or []) == 1:
+        filters["format"] = params["format_in"][0]
+    if not params.get("status") and len(params.get("status_in") or []) == 1:
+        filters["status"] = params["status_in"][0]
     if sort:
         filters["sort"] = json.dumps(sort, separators=(",", ":"))
     if genres:
@@ -154,6 +158,9 @@ def search_page(cache, params, page, per_page):
         data = result.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
             raise UpstreamError("Invalid search response.")
+        for item in data["results"]:
+            if params.get("season") and not item.get("season"):
+                item["season"] = params["season"]
         return {"items": data["results"], "total": number(data.get("totalResults")), "hasNext": data.get("hasNextPage")}
 
     try:
@@ -244,6 +251,7 @@ def season_map(cache, media_id):
 def extra_fields(cache, row):
     """Use the title only to find candidates. Verify the ID on both search and detail."""
     from providers import page_fields, reanime_search
+    from trends import observe
 
     def load():
         query = row["title"].get("english") or row["title"].get("romaji")
@@ -257,7 +265,7 @@ def extra_fields(cache, row):
         raw = page_fields(doc, "anime").get("anime") or {}
         if number(raw.get("anilist_id")) != row["id"]:
             raise NotFound
-        return {
+        result = {
             "meanScore": raw.get("mean_score"), "source": raw.get("source"), "hashtag": raw.get("hashtag"),
             "trending": raw.get("trending"), "favourites": raw.get("favourites"),
             "externalLinks": raw.get("external_links"), "studios": raw.get("studios"),
@@ -265,6 +273,9 @@ def extra_fields(cache, row):
             "rankings": [{**r, "allTime": r.get("all_time"), "season": r.get("season") or None,
                           "year": r.get("year") or None} for r in raw.get("rankings") or []],
         }
+
+        observe(cache, row, result)
+        return result
 
     try:
         return cache.get(f"extras:{row['id']}", 21600, load)[0]

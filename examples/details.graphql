@@ -1,0 +1,11 @@
+query Details($id: Int!) {
+  Media(id: $id, type: ANIME) {
+    id idMal title { english romaji native } description(asHtml: false)
+    status format genres episodes season seasonYear
+    coverImage { extraLarge } bannerImage
+    relations { edges { relationType(version: 2) node { id type format title { english romaji } } } }
+    nextAiringEpisode { episode airingAt timeUntilAiring }
+    simkl { id title overview rating }
+    seasons { partial branched seasons { id label format isCurrent isLast prequelIds sequelIds } }
+  }
+}

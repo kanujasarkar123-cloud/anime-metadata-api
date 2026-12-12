@@ -1,0 +1,9 @@
+query Calendar($start: Int!, $end: Int!, $page: Int = 1) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { currentPage hasNextPage total lastPage }
+    airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: [TIME]) {
+      id mediaId episode airingAt timeUntilAiring
+      media { id title { userPreferred } coverImage { large } genres }
+    }
+  }
+}

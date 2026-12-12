@@ -1,0 +1,25 @@
+query Home($size: Int = 8, $season: MediaSeason!, $year: Int!) {
+  trending: Page(perPage: $size) {
+    media(type: ANIME, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) { ...Card }
+  }
+  popularThisSeason: Page(perPage: $size) {
+    media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) { ...Card }
+  }
+  airing: Page(perPage: $size) {
+    media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ...Card }
+  }
+  upcoming: Page(perPage: $size) {
+    media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) { ...Card }
+  }
+  allTimePopular: Page(perPage: $size) {
+    media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ...Card }
+  }
+  topRated: Page(perPage: $size) {
+    media(type: ANIME, sort: SCORE_DESC, isAdult: false) { ...Card }
+  }
+}
+fragment Card on Media {
+  id title { english romaji native userPreferred }
+  format status episodes seasonYear averageScore popularity genres
+  coverImage { large color } bannerImage
+}

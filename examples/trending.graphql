@@ -1,0 +1,9 @@
+query Trending($page: Int = 1, $size: Int = 10) {
+  Page(page: $page, perPage: $size) {
+    pageInfo { currentPage hasNextPage total }
+    media(type: ANIME, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
+      id title { english romaji userPreferred }
+      coverImage { large } bannerImage status averageScore genres episodes
+    }
+  }
+}

@@ -1,12 +1,17 @@
 """Read-only GraphQL adapter for anime clients."""
 import json
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from time import time
+from types import SimpleNamespace
 
 from graphql import (GraphQLError, build_schema, execute_sync, get_argument_values,
                      parse, validate)
-from graphql.execution.collect_fields import collect_sub_fields
+from graphql.execution.collect_fields import collect_fields, collect_sub_fields
 
 import catalog
+import airing
+import trends
 from providers import NotFound, UpstreamError, plain_text
 
 schema = build_schema(Path(__file__).with_name("schema.graphql").read_text())
@@ -34,7 +39,13 @@ def accepts(row, args):
             adult = "Hentai" in (row["genres"] or [])
         if adult != args["isAdult"]:
             return False
-    return True
+    if set(args.get("genre_not_in") or []) & set(row.get("genres") or []):
+        return False
+    if args.get("genre") and args["genre"] not in (row.get("genres") or []):
+        return False
+    filters = {k: v for k, v in args.items() if k.split("_")[0] in
+               {"id", "format", "status", "episodes", "averageScore", "popularity", "countryOfOrigin"}}
+    return airing.matches(row, filters)
 
 
 def lookup(cache, args, page, size):
@@ -56,6 +67,8 @@ def lookup(cache, args, page, size):
         raise GraphQLError("Search terms are limited to 150 characters.")
     result = catalog.search_page(cache, args, page, size)
     rows = [catalog.media(item) for item in result["items"][:size]]
+    for row in rows:
+        row["_card"] = True
     return [r for r in rows if r["id"] and accepts(r, args)], result["total"], result["hasNext"]
 
 
@@ -71,18 +84,81 @@ def resolve_media(_, info, **args):
     raise GraphQLError("Not Found.", extensions={"status": 404})
 
 
+page_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="home")
+
+
 def resolve_page(_, info, **args):
+    ctx = info.context
+    if ctx.pages is None:
+        # Resolve independent aliased shelves concurrently. Respect @include and @skip.
+        ctx.pages = {}
+        fields = collect_fields(schema, info.fragments, info.variable_values, schema.query_type,
+                                info.operation.selection_set)
+        groups = {alias: nodes for alias, nodes in fields.items() if nodes[0].name.value == "Page"}
+        if len(groups) > 1:
+            for alias, nodes in groups.items():
+                ctx.pages[alias] = page_pool.submit(page_data, info, nodes)
+    if info.path.key in ctx.pages:
+        return ctx.pages[info.path.key].result()
+    return page_data(info, info.field_nodes)
+
+
+def page_data(info, nodes):
+    args = get_argument_values(schema.query_type.fields["Page"], nodes[0], info.variable_values)
     page, size = paging(args)
     # Read the media arguments before resolving pageInfo, regardless of field order.
-    fields = collect_sub_fields(schema, info.fragments, info.variable_values, info.return_type, info.field_nodes)
-    selections = [nodes[0] for nodes in fields.values() if nodes[0].name.value == "media"]
+    fields = collect_sub_fields(schema, info.fragments, info.variable_values, info.return_type, nodes)
+    selections = [nodes[0] for nodes in fields.values()
+                  if nodes[0].name.value in ("media", "airingSchedules", "mediaTrends")]
     if len(selections) > 1:
-        raise GraphQLError("Use separate Page aliases for different searches.")
+        raise GraphQLError("Use separate Page aliases for different collections.")
     if not selections:
         return {"pageInfo": page_info(page, size, None, None)}
-    params = get_argument_values(info.return_type.fields["media"], selections[0], info.variable_values)
-    rows, total, more = lookup(info.context, params, page, size)
-    return {"pageInfo": page_info(page, size, total, more), "media": rows}
+    selection = selections[0]
+    name = selection.name.value
+    params = get_argument_values(info.return_type.fields[name], selection, info.variable_values)
+    if name == "media":
+        rows, total, more = lookup(info.context, params, page, size)
+    else:
+        items = collection(info.context, name, params)
+        total, more = len(items), page * size < len(items)
+        rows = items[(page - 1) * size:page * size]
+    return {"pageInfo": page_info(page, size, total, more), name: rows}
+
+
+def collection(context, name, params, detail=None):
+    if name == "airingSchedules":
+        return airing.schedule(context, params, detail, context.now)
+    return trends.read(context, params, detail)
+
+
+def first_event(_, info, **args):
+    name = "airingSchedules" if info.field_name == "AiringSchedule" else "mediaTrends"
+    rows = collection(info.context, name, args)
+    return rows[0] if rows else None
+
+
+def media_connection(row, info, **args):
+    if not row.get("_detail"):
+        return None
+    params = {k: v for k, v in args.items() if k not in ("page", "perPage")}
+    params["mediaId"] = row["id"]
+    name = "airingSchedules" if info.field_name == "airingSchedule" else "mediaTrends"
+    items = collection(info.context, name, params, row)
+    return connections([{"node": item, "id": item.get("id")} for item in items], args)
+
+
+def next_airing(row, info):
+    ctx = info.context
+    if not row.get("_card"):
+        return airing.next_entry(row, ctx.now)
+    if row["status"] in ("FINISHED", "CANCELLED"):
+        return None
+    if ctx.upcoming is None:
+        ctx.upcoming = {}
+        for item in airing.schedule(ctx, {"notYetAired": True}, now=ctx.now):
+            ctx.upcoming.setdefault(item["mediaId"], item)
+    return ctx.upcoming.get(row["id"])
 
 
 def connections(edges, args=None):
@@ -131,6 +207,8 @@ def extras(row, info):
 
 
 def extra_field(row, info, **args):
+    if info.field_name in ("trending", "favourites") and row["_raw"].get(info.field_name) is not None:
+        return row["_raw"][info.field_name]
     return extras(row, info).get(info.field_name)
 
 
@@ -160,6 +238,16 @@ def seasons(row, info):
         return catalog.season_map(info.context, row["id"])
 
 
+GENRES = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Hentai", "Horror",
+          "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi",
+          "Slice of Life", "Sports", "Supernatural", "Thriller"]
+
+schema.query_type.fields["GenreCollection"].resolve = lambda _, info: GENRES
+for field in ("AiringSchedule", "MediaTrend"):
+    schema.query_type.fields[field].resolve = first_event
+for field in ("airingSchedule", "trends"):
+    schema.get_type("Media").fields[field].resolve = media_connection
+schema.get_type("Media").fields["nextAiringEpisode"].resolve = next_airing
 schema.query_type.fields["Media"].resolve = resolve_media
 schema.query_type.fields["Page"].resolve = resolve_page
 schema.get_type("CharacterEdge").fields["voiceActors"].resolve = actors
@@ -174,22 +262,24 @@ schema.get_type("Media").fields["description"].resolve = (
 def check_cost(document):
     fragments = {d.name.value: d for d in document.definitions if d.kind == "fragment_definition"}
     remaining = 500
-    lookups = 5
+    lookups = 10
 
-    def walk(selection, depth):
+    def walk(selection, depth, parent=None):
         nonlocal remaining, lookups
         if not selection:
             return
         for field in selection.selections:
             remaining -= 1
-            if field.kind == "field" and field.name.value in ("Media", "Page", "seasons", "simkl"):
-                lookups -= 1
+            if field.kind == "field":
+                lookups -= {"Media": 2, "Page": 1, "seasons": 0 if parent == "seasons" else 3, "simkl": 1, "AiringSchedule": 2,
+                            "MediaTrend": 2, "airingSchedule": 2, "trends": 1,
+                            "airingSchedules": 1, "mediaTrends": 1}.get(field.name.value, 0)
             if remaining < 0 or depth > 16 or lookups < 0:
                 raise GraphQLError("Query exceeds complexity limits.")
             if field.kind == "fragment_spread":
                 field = fragments.get(field.name.value)
             if field:
-                walk(field.selection_set, depth + 1)
+                walk(field.selection_set, depth + 1, field.name.value if field.kind == "field" else parent)
 
     for definition in document.definitions:
         if definition.kind == "operation_definition":
@@ -214,7 +304,8 @@ def handle(environ, cache):
         errors = validate(schema, document, max_errors=5)
         if errors:
             return "400 Bad Request", {"errors": [error.formatted for error in errors]}
-        result = execute_sync(schema, document, context_value=cache, variable_values=variables,
+        context = SimpleNamespace(get=cache.get, path=cache.path, now=int(time()), upcoming=None, pages=None)
+        result = execute_sync(schema, document, context_value=context, variable_values=variables,
                               operation_name=operation)
         response = result.formatted
         for error, formatted in zip(result.errors or [], response.get("errors", [])):

@@ -26,6 +26,13 @@ class MetadataCache:
                     fresh_until REAL NOT NULL,
                     stale_until REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS observations (
+                    media_id INTEGER NOT NULL,
+                    day INTEGER NOT NULL,
+                    body TEXT NOT NULL,
+                    PRIMARY KEY(media_id, day)
+                );
+                CREATE INDEX IF NOT EXISTS observations_date ON observations(day);
                 CREATE INDEX IF NOT EXISTS responses_expiry ON responses(stale_until);
             """)
 
@@ -56,7 +63,7 @@ class MetadataCache:
             if entry and entry[1] > time():
                 return self.hit(entry)
             try:
-                if not self.upstream_slots.acquire(blocking=False):
+                if not self.upstream_slots.acquire(timeout=3):
                     raise UpstreamError("The service is busy fetching metadata. Try again shortly.", 2)
                 try:
                     data = fetch()

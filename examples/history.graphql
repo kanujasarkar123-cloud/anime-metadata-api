@@ -1,0 +1,8 @@
+query TrendHistory($id: Int!) {
+  Page(perPage: 30) {
+    pageInfo { total hasNextPage }
+    mediaTrends(mediaId: $id, sort: DATE_DESC) {
+      mediaId date trending popularity averageScore releasing
+    }
+  }
+}

@@ -1,14 +1,53 @@
 type Query {
+  GenreCollection: [String]
+  AiringSchedule(id: Int, mediaId: Int, episode: Int, airingAt: Int,
+    notYetAired: Boolean, id_not: Int, id_in: [Int], id_not_in: [Int],
+    mediaId_not: Int, mediaId_in: [Int], mediaId_not_in: [Int], episode_not: Int,
+    episode_in: [Int], episode_not_in: [Int], episode_greater: Int, episode_lesser: Int,
+    airingAt_greater: Int, airingAt_lesser: Int, sort: [AiringSort]): AiringSchedule
+  MediaTrend(mediaId: Int, date: Int, trending: Int, averageScore: Int,
+    popularity: Int, episode: Int, releasing: Boolean, mediaId_not: Int,
+    mediaId_in: [Int], mediaId_not_in: [Int], date_greater: Int, date_lesser: Int,
+    trending_greater: Int, trending_lesser: Int, trending_not: Int, averageScore_greater: Int,
+    averageScore_lesser: Int, averageScore_not: Int, popularity_greater: Int, popularity_lesser: Int,
+    popularity_not: Int, episode_greater: Int, episode_lesser: Int, episode_not: Int,
+    sort: [MediaTrendSort]): MediaTrend
   Media(id: Int, search: String, type: MediaType, isAdult: Boolean, format: MediaFormat,
     season: MediaSeason, seasonYear: Int, status: MediaStatus, genre: String,
-    genre_in: [String], sort: [MediaSort]): Media
+    genre_in: [String], genre_not_in: [String], id_not: Int, id_not_in: [Int],
+    format_in: [MediaFormat], format_not: MediaFormat, format_not_in: [MediaFormat],
+    status_in: [MediaStatus], status_not: MediaStatus, status_not_in: [MediaStatus],
+    episodes: Int, episodes_greater: Int, episodes_lesser: Int,
+    averageScore: Int, averageScore_greater: Int, averageScore_lesser: Int, averageScore_not: Int,
+    popularity: Int, popularity_greater: Int, popularity_lesser: Int, popularity_not: Int,
+    countryOfOrigin: CountryCode, countryOfOrigin_in: [CountryCode], countryOfOrigin_not_in: [CountryCode],
+    sort: [MediaSort]): Media
   Page(page: Int, perPage: Int): Page
 }
 type Page {
+  airingSchedules(id: Int, mediaId: Int, episode: Int, airingAt: Int,
+    notYetAired: Boolean, id_not: Int, id_in: [Int], id_not_in: [Int],
+    mediaId_not: Int, mediaId_in: [Int], mediaId_not_in: [Int], episode_not: Int,
+    episode_in: [Int], episode_not_in: [Int], episode_greater: Int, episode_lesser: Int,
+    airingAt_greater: Int, airingAt_lesser: Int, sort: [AiringSort]): [AiringSchedule]
+  mediaTrends(mediaId: Int, date: Int, trending: Int, averageScore: Int,
+    popularity: Int, episode: Int, releasing: Boolean, mediaId_not: Int,
+    mediaId_in: [Int], mediaId_not_in: [Int], date_greater: Int, date_lesser: Int,
+    trending_greater: Int, trending_lesser: Int, trending_not: Int, averageScore_greater: Int,
+    averageScore_lesser: Int, averageScore_not: Int, popularity_greater: Int, popularity_lesser: Int,
+    popularity_not: Int, episode_greater: Int, episode_lesser: Int, episode_not: Int,
+    sort: [MediaTrendSort]): [MediaTrend]
   pageInfo: PageInfo
   media(id: Int, search: String, type: MediaType, isAdult: Boolean, format: MediaFormat,
     season: MediaSeason, seasonYear: Int, status: MediaStatus, genre: String,
-    genre_in: [String], sort: [MediaSort]): [Media]
+    genre_in: [String], genre_not_in: [String], id_not: Int, id_not_in: [Int],
+    format_in: [MediaFormat], format_not: MediaFormat, format_not_in: [MediaFormat],
+    status_in: [MediaStatus], status_not: MediaStatus, status_not_in: [MediaStatus],
+    episodes: Int, episodes_greater: Int, episodes_lesser: Int,
+    averageScore: Int, averageScore_greater: Int, averageScore_lesser: Int, averageScore_not: Int,
+    popularity: Int, popularity_greater: Int, popularity_lesser: Int, popularity_not: Int,
+    countryOfOrigin: CountryCode, countryOfOrigin_in: [CountryCode], countryOfOrigin_not_in: [CountryCode],
+    sort: [MediaSort]): [Media]
 }
 type PageInfo { total: Int perPage: Int currentPage: Int lastPage: Int hasNextPage: Boolean }
 enum MediaType { ANIME MANGA }
@@ -19,7 +58,7 @@ enum MediaSort {
   SEARCH_MATCH ID ID_DESC TITLE_ROMAJI TITLE_ROMAJI_DESC TITLE_ENGLISH TITLE_ENGLISH_DESC
   TITLE_NATIVE TITLE_NATIVE_DESC TYPE TYPE_DESC FORMAT FORMAT_DESC START_DATE START_DATE_DESC
   END_DATE END_DATE_DESC SCORE SCORE_DESC POPULARITY POPULARITY_DESC TRENDING TRENDING_DESC
-  EPISODES EPISODES_DESC DURATION DURATION_DESC STATUS STATUS_DESC FAVOURITES FAVOURITES_DESC
+  EPISODES EPISODES_DESC DURATION DURATION_DESC STATUS STATUS_DESC UPDATED_AT UPDATED_AT_DESC FAVOURITES FAVOURITES_DESC
 }
 enum MediaRelation {
   ADAPTATION PREQUEL SEQUEL PARENT SIDE_STORY CHARACTER SUMMARY ALTERNATIVE SPIN_OFF OTHER
@@ -59,6 +98,8 @@ type Media {
   isAdult: Boolean
   siteUrl: String
   tags: [MediaTag]
+  airingSchedule(notYetAired: Boolean, page: Int, perPage: Int): AiringScheduleConnection
+  trends(sort: [MediaTrendSort], releasing: Boolean, page: Int, perPage: Int): MediaTrendConnection
   nextAiringEpisode: AiringSchedule
   relations: MediaConnection
   studios(isMain: Boolean): StudioConnection
@@ -71,7 +112,7 @@ type MediaTitle { romaji: String english: String native: String userPreferred: S
 type MediaCoverImage { extraLarge: String large: String medium: String color: String }
 type MediaTrailer { id: String site: String thumbnail: String }
 type FuzzyDate { year: Int month: Int day: Int }
-type AiringSchedule { airingAt: Int timeUntilAiring: Int episode: Int mediaId: Int }
+type AiringSchedule { id: Int! media: Media airingAt: Int timeUntilAiring: Int episode: Int mediaId: Int }
 type MediaTag {
   id: Int name: String description: String category: String rank: Int
   isGeneralSpoiler: Boolean isMediaSpoiler: Boolean isAdult: Boolean
@@ -111,3 +152,18 @@ type MediaRank {
 type MediaExternalLink { id: Int url: String site: String type: String language: String }
 type StaffConnection { edges: [StaffEdge] nodes: [Staff] pageInfo: PageInfo }
 type StaffEdge { role: String node: Staff }
+
+scalar CountryCode
+enum AiringSort { ID ID_DESC MEDIA_ID MEDIA_ID_DESC TIME TIME_DESC EPISODE EPISODE_DESC }
+type AiringScheduleConnection { edges: [AiringScheduleEdge] nodes: [AiringSchedule] pageInfo: PageInfo }
+type AiringScheduleEdge { id: Int node: AiringSchedule }
+enum MediaTrendSort {
+  ID ID_DESC MEDIA_ID MEDIA_ID_DESC DATE DATE_DESC SCORE SCORE_DESC
+  POPULARITY POPULARITY_DESC TRENDING TRENDING_DESC EPISODE EPISODE_DESC
+}
+type MediaTrend {
+  mediaId: Int! date: Int! trending: Int! averageScore: Int popularity: Int
+  inProgress: Int releasing: Boolean episode: Int media: Media
+}
+type MediaTrendConnection { edges: [MediaTrendEdge] nodes: [MediaTrend] pageInfo: PageInfo }
+type MediaTrendEdge { node: MediaTrend }

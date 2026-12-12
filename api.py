@@ -11,6 +11,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 import catalog
 import graphql_api
+import web
 from cache import MetadataCache
 from providers import (
     SLUG, NotFound, UpstreamError, just4anime_metadata, reanime_details,
@@ -58,6 +59,10 @@ def dispatch(path, params, cache):
                 "details": "/v1/anime/one-piece-xamk74",
                 "episodes": "/v1/anime/one-piece-xamk74/episodes",
                 "byAniListId": "/v1/anime/21",
+                "docs": "/docs",
+                "home": "/v1/home",
+                "trending": "/v1/trending",
+                "schedule": "/v1/schedule",
                 "graphql": "POST / or /graphql",
                 "episodeData": "/api/episodes/21",
                 "episode": "/v1/anime/21/episodes/1",
@@ -147,6 +152,13 @@ def create_app(cache_path=None):
         try:
             graphql = path in ("/", "/graphql")
             allowed = "GET, HEAD, POST, OPTIONS" if graphql else "GET, HEAD, OPTIONS"
+            if method in ("GET", "HEAD") and (asset := web.static(path)):
+                mime, source = asset
+                content = source.encode()
+                headers[0] = ("Content-Type", mime + "; charset=utf-8")
+                headers.extend([("Content-Length", str(len(content))), ("Cache-Control", "public, max-age=300")])
+                start_response(status, headers)
+                return [b"" if method == "HEAD" else content]
             if method == "POST" and graphql:
                 status, body = graphql_api.handle(environ, cache)
             elif method == "OPTIONS":
@@ -165,7 +177,16 @@ def create_app(cache_path=None):
                     params = parse_qs(query_string, keep_blank_values=True, max_num_fields=20)
                 except ValueError as exc:
                     raise BadRequest("Too many query parameters.") from exc
-                body, cache_state = dispatch(path, params, cache)
+                if path in ("/v1/home", "/v1/trending", "/v1/schedule"):
+                    try:
+                        status, body = web.feed(path, params, cache)
+                    except ValueError as exc:
+                        raise BadRequest("Use a valid YYYY-MM-DD date, page 1–25000 and limit 1–50.") from exc
+                    cache_state = None
+                    if not body.get("errors"):
+                        cache_control = "public, max-age=60"
+                else:
+                    body, cache_state = dispatch(path, params, cache)
                 if cache_state:
                     headers.append(("X-Cache", cache_state))
                     cache_control = "public, max-age=15" if cache_state == "STALE" else "public, max-age=60"

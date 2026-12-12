@@ -1,0 +1,8 @@
+query Search($q: String!, $page: Int = 1) {
+  Page(page: $page, perPage: 10) {
+    pageInfo { currentPage hasNextPage total }
+    media(type: ANIME, search: $q, sort: SEARCH_MATCH, isAdult: false) {
+      id title { english romaji userPreferred } format status seasonYear episodes coverImage { large }
+    }
+  }
+}

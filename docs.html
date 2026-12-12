@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anime Metadata API · Developer guide</title>
+<style>
+:root{color-scheme:light;--ink:#152735;--accent:#075b72;--line:#d9e4e7}
+*{box-sizing:border-box}
+body{margin:0;background:#fbfcfb;color:var(--ink);font:16px/1.65 system-ui,sans-serif}
+nav{background:#102736;color:white}
+nav div,main{max-width:1050px;margin:auto;padding:16px 28px}
+nav div{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
+nav a{color:#c8f2ef;text-decoration:none;font-size:.89rem;font-weight:600}
+nav strong{margin-right:auto;letter-spacing:.02em}
+main{padding-bottom:80px}h1,h2,h3{line-height:1.2;letter-spacing:-.035em}
+h1{font-size:clamp(2.2rem,5vw,3.3rem);margin-bottom:.45em}
+h1+p{font-size:1.14rem;color:#445968}
+h2{border-top:1px solid var(--line);margin-top:2em;padding-top:1.2em;font-size:1.7rem}
+a{color:var(--accent);text-underline-offset:3px}
+p,li{max-width:81ch;overflow-wrap:anywhere}
+code{font: .88em/1.6 ui-monospace,monospace;background:#e9f1f2;border-radius:4px;padding:2px 5px}
+pre{position:relative;background:#102736;color:#e3fcf5;overflow:auto;padding:22px;border-radius:10px}
+pre code{background:none;padding:0}
+button{float:right;position:sticky;right:0;background:#234758;color:#d9fff4;border:1px solid #48717b;border-radius:6px;cursor:pointer;padding:6px 10px}
+table{display:block;overflow:auto;border-collapse:collapse;margin:1em 0}
+th,td{padding:10px 14px;vertical-align:top;border-bottom:1px solid var(--line);text-align:left}
+th{background:#e5eeef}td:first-child{font-weight:600;min-width:9em}
+.toc>ul{display:flex;flex-wrap:wrap;gap:10px 20px;list-style:none;padding:0}
+.toc ul ul{display:none}
+@media(max-width:600px){main,nav div{padding:15px}nav strong{width:100%}td,th{padding:8px}pre{padding:14px}}
+</style>
+</head>
+<body>
+<nav><div><strong>ANIME METADATA / API</strong><a href="/docs">Guide</a><a href="/docs/compatibility">Compatibility</a><a href="/schema.graphql">Schema</a><a href="https://github.com/kanujasarkar123-cloud/anime-metadata-api">GitHub ↗</a></div></nav>
+<main><!--CONTENT--></main>
+<script>
+for(const block of document.querySelectorAll('pre')){
+ const text=block.textContent
+ const btn=document.createElement('button')
+ btn.textContent='Copy'
+ btn.onclick=async()=>{try{await navigator.clipboard.writeText(text);btn.textContent='Copied'}catch{btn.textContent='Select code manually'}setTimeout(()=>btn.textContent='Copy',1700)}
+ block.prepend(btn)
+}
+</script>
+</body>
+</html>
